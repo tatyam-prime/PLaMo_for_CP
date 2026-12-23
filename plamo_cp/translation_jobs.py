@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 import time
 import uuid
@@ -287,7 +288,7 @@ class TranslationScheduler:
                     break
                 if chosen is None:
                     return result
-            translated = self.cache.get(work.cache_key)
+            translated = self._cached(work.cache_key)
             if translated is not None:
                 try:
                     self.verify(work.text, translated)
@@ -298,6 +299,20 @@ class TranslationScheduler:
             else:
                 self._complete(work, translated, cached=True)
         return result
+
+    # The cache only saves time; its storage errors must not stop a translation.
+    def _cached(self, key):
+        try:
+            return self.cache.get(key)
+        except sqlite3.Error:
+            log.warning("Translation cache read failed", exc_info=True)
+            return None
+
+    def _store(self, key, translation):
+        try:
+            self.cache.put(key, translation)
+        except sqlite3.Error:
+            log.warning("Translation cache write failed", exc_info=True)
 
     def _preview(self, key, text):
         if not isinstance(text, str):
@@ -358,7 +373,7 @@ class TranslationScheduler:
                 event = {"type": "segment_error", "id": work.segment_id, "message": str(error)}
             else:
                 if not cached:
-                    self.cache.put(work.cache_key, result)
+                    self._store(work.cache_key, result)
                 event = {
                     "type": "translation",
                     "id": work.segment_id,

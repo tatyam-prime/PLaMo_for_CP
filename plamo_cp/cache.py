@@ -261,12 +261,27 @@ class TranslationCache:
                     self._connection.execute("DELETE FROM translations WHERE cache_key=?", (key,))
                 self._reclaim_locked()
                 return None
-            with self._connection:
-                self._connection.execute(
-                    "UPDATE translations SET last_access=? WHERE cache_key=?", (now, key)
-                )
-            self._checkpoint_locked()
+            self._touch_locked(key, now)
             return row[0]
+
+    def _touch_locked(self, key: str, now: float) -> None:
+        # Moving a row within the LRU index can split a page, so even a read
+        # needs free space when the database is already at its physical cap.
+        while True:
+            try:
+                with self._connection:
+                    self._connection.execute(
+                        "UPDATE translations SET last_access=? WHERE cache_key=?", (now, key)
+                    )
+                self._checkpoint_locked()
+                return
+            except sqlite3.DatabaseError as error:
+                if getattr(error, "sqlite_errorcode", None) != sqlite3.SQLITE_FULL:
+                    raise
+                evicted = self._evict_lru_locked(4096)
+                self._reclaim_locked()
+                if not evicted:
+                    return
 
     def put(self, key: str, translation: str) -> bool:
         size = len(translation.encode("utf-8"))

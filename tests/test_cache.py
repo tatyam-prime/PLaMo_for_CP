@@ -243,6 +243,28 @@ def test_main_database_and_retained_journal_are_bounded_and_clear_reclaims_pages
         cache.close()
 
 
+def test_reads_keep_working_when_the_database_is_at_its_physical_limit(tmp_path):
+    clock, capacity = Clock(), 256 * 1024
+    cache = TranslationCache(tmp_path / "full.sqlite", max_bytes=capacity, clock=clock)
+    try:
+        for index in range(1200):
+            clock.advance(1)
+            assert cache.put(TranslationCache.key(str(index)), f"訳文 {index} " + "あ" * 40)
+        pages = cache._connection.execute("PRAGMA page_count").fetchone()[0]
+        assert pages >= cache._max_pages - 1
+        keys = [row[0] for row in cache._connection.execute("SELECT cache_key FROM translations")]
+        # Recording an access moves the row in the LRU index and can need a page.
+        hits = 0
+        for key in keys * 3:
+            clock.advance(1)
+            hits += cache.get(key) is not None
+        assert hits > len(keys)
+        assert cache.get(keys[-1]) is not None
+        assert cache._connection.execute("PRAGMA page_count").fetchone()[0] <= cache._max_pages
+    finally:
+        cache.close()
+
+
 def test_single_value_that_cannot_fit_sqlite_physical_limit_is_skipped(tmp_path):
     cache = TranslationCache(
         tmp_path / "physical.sqlite", max_bytes=1024 * 1024, max_database_bytes=64 * 1024

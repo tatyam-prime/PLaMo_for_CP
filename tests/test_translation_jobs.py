@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import threading
 import time
 import uuid
@@ -81,6 +82,23 @@ def api(tmp_path):
             yield client, engine
         finally:
             engine.release.set()
+
+
+def test_cache_storage_errors_do_not_stop_translation(api, monkeypatch):
+    client, _ = api
+
+    def unavailable(*args):
+        raise sqlite3.OperationalError("database or disk is full")
+
+    monkeypatch.setattr(TranslationCache, "get", unavailable)
+    monkeypatch.setattr(TranslationCache, "put", unavailable)
+    job = client.post(BASE, json=payload("First text.", "Second text."), headers=HEADERS).json()
+    result = terminal(client, job["id"])
+    assert result["state"] == "completed"
+    assert sorted(event["text"] for event in result["events"]) == [
+        "日本語: First text.",
+        "日本語: Second text.",
+    ]
 
 
 def test_completed_paragraph_is_delivered_and_cached_before_the_job_finishes(api):
