@@ -550,11 +550,11 @@ test('local dashboard injects always-visible settings, persists custom domains/g
       assert.equal(await batchSelector.inputValue(), '4');
       assert.equal(await page.evaluate(() => window.__gmValues['cp-translator-batch-size']), 4);
     }
-    for (const name of ['Codeforces', 'CodeChef', 'CSES', 'Kattis', 'Repovive', 'UOJ', 'TLX', 'Project Euler', 'arXiv']) {
+    for (const name of ['Codeforces', 'Codeforces ブログ', 'CodeChef', 'CSES', 'Kattis', 'Repovive', 'UOJ', 'QOJ ブログ', 'TLX', 'Project Euler', 'arXiv']) {
       assert.equal(await page.getByLabel(`${name} の表示`, { exact: true }).isVisible(), true);
       assert.equal(await page.getByLabel(`${name} の自動翻訳`, { exact: true }).isChecked(), false);
     }
-    assert.deepEqual(await page.locator('#sites > tr > td:first-child > a').allTextContents(), ['Codeforces', 'CodeChef', 'CSES', 'Kattis', 'Repovive', 'UOJ', 'TLX', 'Project Euler', 'arXiv']);
+    assert.deepEqual(await page.locator('#sites > tr > td:first-child > a').allTextContents(), ['Codeforces', 'Codeforces ブログ', 'CodeChef', 'CSES', 'Kattis', 'Repovive', 'UOJ', 'QOJ ブログ', 'TLX', 'Project Euler', 'arXiv']);
     assert.equal(await page.getByLabel('SPOJ の表示', { exact: true }).count(), 0);
     assert.equal(await page.getByLabel('DMOJ の表示', { exact: true }).count(), 0);
     assert.equal(await page.getByLabel('翻訳バーの位置', { exact: true }).count(), 0);
@@ -629,7 +629,7 @@ test('the management reset button restores saved GM preferences across tabs with
     assert.equal(await page.getByLabel('用語集', { exact: true }).inputValue(), defaultGlossary.map(pair => pair.source + ' = ' + pair.target).join('\n'));
     assert.equal(await page.locator('.custom-site').count(), 0);
     assert.equal(await page.getByLabel('周辺の原文を参考にする').count(), 0);
-    for (const name of ['Codeforces', 'CodeChef', 'CSES', 'Kattis', 'Repovive', 'UOJ', 'TLX', 'Project Euler', 'arXiv']) {
+    for (const name of ['Codeforces', 'Codeforces ブログ', 'CodeChef', 'CSES', 'Kattis', 'Repovive', 'UOJ', 'QOJ ブログ', 'TLX', 'Project Euler', 'arXiv']) {
       assert.equal(await page.getByLabel(`${name} の表示`, { exact: true }).isChecked(), true);
       assert.equal(await page.getByLabel(`${name} の自動翻訳`, { exact: true }).isChecked(), false);
     }
@@ -930,6 +930,87 @@ test('per-site automatic controls isolate judge problems from another judge and 
   } finally { await harness.close(); }
 });
 
+const codeforcesBlog = `<div id="sidebar"><div id="contest">Before contest <a href="/contests/1">Example Round</a> <span class="countdown">27:15:02</span></div></div>
+  <div id="pageContent"><div class="topic"><div class="title"><a href="/blog/entry/160077"><p>An example tutorial</p></a></div><div class="info">By <a href="/profile/author">author</a>, 18 hours ago</div>
+  <div class="content"><div class="ttypography"><p id="p">You are given $$$n$$$ positive integers.</p><div class="spoiler"><b class="spoiler-title">Implementation</b><div class="spoiler-content" style="display:none"><pre><code>int main() {}</code></pre></div></div></div></div></div>
+  <div class="comments"><div class="comment-content"><div class="ttypography"><p id="comment">Thanks for the great tutorial.</p></div></div></div></div>`;
+const statusIncludes = (page, text) => page.waitForFunction(text => document.querySelector('#cp-translator')?.shadowRoot.querySelector('.status').textContent.includes(text), text);
+const tickCountdown = page => page.evaluate(() => { let seconds = 0; setInterval(() => { document.querySelector('.countdown').textContent = '27:14:' + String(59 - seconds++ % 60).padStart(2, '0'); }, 20); });
+
+test('Codeforces blog entries show the toolbar and translate the title, post and comments but not the ticking sidebar', async () => {
+  const harness = await fixture();
+  try {
+    const page = await harness.page('https://codeforces.com/blog/entry/160077', codeforcesBlog);
+    await page.evaluate(() => document.querySelector('.spoiler-title').addEventListener('click', () => { document.querySelector('.spoiler-content').style.display = 'block'; }));
+    await tickCountdown(page);
+    await page.getByRole('button', { name: '日本語に翻訳', exact: true }).click();
+    await statusIncludes(page, '箇所を翻訳しました。数式');
+    for (const selector of ['.topic .title', '#p', '#comment', '.spoiler-title']) assert.match(await page.locator(selector).textContent(), /^日本語/, selector);
+    assert.match(await page.locator('#p').textContent(), /\$\$\$n\$\$\$/);
+    assert.equal(await page.locator('.spoiler-content').textContent(), 'int main() {}');
+    assert.doesNotMatch(await page.locator('#contest').textContent(), /日本語/);
+    await page.locator('.spoiler-title').click();
+    assert.equal(await page.locator('.spoiler-content').isVisible(), true);
+    assert.ok(harness.control.requests.filter(request => request.body).every(request => request.body.document_type === 'general'));
+  } finally { await harness.close(); }
+});
+
+test('Codeforces blog display and automatic translation stay independent from problem pages', async () => {
+  const harness = await fixture({ 'cp-translator-auto-sites': { codeforces: true } });
+  try {
+    const blog = await harness.page('https://codeforces.com/group/abc123/blog/entry/160077', codeforcesBlog);
+    await blog.getByLabel('モデルサイズ').waitFor(); await blog.waitForTimeout(180);
+    assert.equal(harness.control.requests.filter(request => request.body).length, 0);
+    const judge = await harness.page();
+    await judge.waitForFunction(() => document.querySelector('#p').textContent.startsWith('日本語'));
+    const manager = await harness.page(harness.api + '/');
+    await manager.getByLabel('Codeforces ブログ の自動翻訳', { exact: true }).check();
+    await blog.waitForFunction(() => document.querySelector('#p').textContent.startsWith('日本語'));
+    await manager.getByLabel('Codeforces ブログ の表示', { exact: true }).uncheck();
+    const hidden = await harness.page('https://codeforces.com/blog/entry/2', codeforcesBlog);
+    await hidden.waitForTimeout(160);
+    assert.equal(await hidden.locator('#cp-translator').count(), 0);
+  } finally { await harness.close(); }
+});
+
+const qojBlog = (title, body, comment) => `<html lang="en"><body><div class="container" role="main"><div class="navbar"><a id="nav" href="/blog/author/archive">Posts</a></div>
+  <div class="uoj-content"><h2><a class="header-a" href="/blog/author/blog/14023">${title}</a></h2><div id="byline">2026-12-20 <strong>By</strong> author</div>
+  <div class="card"><div class="card-body"><article><p id="p">${body}</p><pre><code>int main() {}</code></pre></article></div></div>
+  <h2 id="heading">Comments</h2><div class="comtbox"><div class="comtbox1">${comment}</div><a id="reply" href="#">Reply</a><div class="comtbox5"><div class="comtbox6">${comment}</div></div></div></div></div></body></html>`;
+for (const [language, html] of [
+  ['English', qojBlog('A generating function', 'Let $f(x)$ be a power series with positive radius.', 'Thanks for the great article.')],
+  ['Chinese', qojBlog('生成函数简介', '设 $f(x)$ 为一个幂级数，我们用 FFT 计算它的系数。', '写得很好，谢谢分享。')],
+]) test(`QOJ blog entries translate the title, post, comments and replies from ${language} despite the English interface`, async () => {
+  const harness = await fixture();
+  try {
+    const page = await harness.page('https://qoj.ac/blog/author/blog/14023', html);
+    await page.getByRole('button', { name: '日本語に翻訳', exact: true }).click();
+    await statusIncludes(page, '箇所を翻訳しました。数式');
+    for (const selector of ['.header-a', '#p', '.comtbox1', '.comtbox6']) assert.match(await page.locator(selector).textContent(), /^日本語/, selector);
+    assert.match(await page.locator('#p').textContent(), /\$f\(x\)\$/);
+    for (const [selector, text] of [['#nav', 'Posts'], ['#heading', 'Comments'], ['#reply', 'Reply'], ['pre', 'int main() {}']]) assert.equal(await page.locator(selector).textContent(), text);
+    const sent = harness.control.requests.filter(request => request.body).map(request => request.body);
+    assert.ok(sent.length && sent.every(body => body.source_lang === language && body.document_type === 'general'));
+    const listing = await harness.page('https://qoj.ac/blog/author', html);
+    await listing.waitForTimeout(160);
+    assert.equal(await listing.locator('#cp-translator').count(), 0);
+  } finally { await harness.close(); }
+});
+
+for (const jobs of [false, true]) test(`text the page keeps rewriting is skipped without stopping the rest of a general page (${jobs ? 'jobs' : 'batches'})`, async () => {
+  const harness = await fixture(); harness.control.setup.supported_translation_jobs = jobs; harness.control.delay = 120;
+  if (jobs) harness.control.jobPreviews[0] = [{ at: 60, revision: 1, text: '途中' }];
+  try {
+    const page = await harness.page('https://example.org/article', codeforcesBlog);
+    await tickCountdown(page);
+    await page.evaluate(() => { window.__gmMenus['このページを翻訳'](); });
+    await statusIncludes(page, '1 箇所は失敗したため原文を保持しました。ページの内容が更新');
+    assert.match(await page.locator('#contest').textContent(), /^Before contest Example Round 27:14:\d\d$/);
+    for (const selector of ['#p', '#comment']) assert.match(await page.locator(selector).textContent(), /^日本語/, selector);
+    assert.equal(await page.locator('[data-cp-translator-preview]').count(), 0);
+  } finally { await harness.close(); }
+});
+
 test('automatic custom sites respect independent path switches and never repeat on their translated DOM', async () => {
   const harness = await fixture({ 'cp-translator-auto-sites': { enabled: true, manual: false, disabled: true }, 'cp-translator-custom-sites': [
     { id: 'enabled', pattern: 'https://example.org/auto/*', enabled: true },
@@ -1105,7 +1186,7 @@ test('the automatic column has one tri-state checkbox for all registered sites w
     { id: 'custom', pattern: 'https://example.org/articles/*', enabled: true },
     { id: 'other', pattern: 'https://other.example.net/*', enabled: false },
   ];
-  const ids = ['codeforces', 'codechef', 'cses', 'kattis', 'repovive', 'uoj', 'tlx', 'project-euler', 'arxiv', 'custom', 'other'];
+  const ids = ['codeforces', 'codeforces-blog', 'codechef', 'cses', 'kattis', 'repovive', 'uoj', 'qoj-blog', 'tlx', 'project-euler', 'arxiv', 'custom', 'other'];
   const harness = await fixture({
     'cp-translator-disabled-sites': disabled, 'cp-translator-custom-sites': custom,
     'cp-translator-auto-sites': { codeforces: false, codechef: true, custom: false, other: true, 'future-site': true },

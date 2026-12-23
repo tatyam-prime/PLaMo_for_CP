@@ -1,16 +1,26 @@
 // Verified document roots and source languages shared by the core and settings.
 export const SITE_REGISTRY = [
   { id: 'codeforces', name: 'Codeforces', homepage: 'https://codeforces.com/', host: /(^|\.)codeforces\.com$/, roots: '.problem-statement', sourceLanguage: 'English' },
+  // Titles, posts and comments only; the sidebar has a countdown that changes every second.
+  { id: 'codeforces-blog', name: 'Codeforces ブログ', homepage: 'https://codeforces.com/', host: /(^|\.)codeforces\.com$/, roots: '.topic .title, .ttypography', problemPath: /^\/(?:group\/[^/]+\/)?blog\/entry\/\d+/, documentType: 'general', sourceLanguage: 'English' },
   { id: 'codechef', name: 'CodeChef', homepage: 'https://www.codechef.com/', host: /^(www\.)?codechef\.com$/, roots: '#problem-statement', sourceLanguage: 'English', waitForStatement: true },
   { id: 'cses', name: 'CSES', homepage: 'https://cses.fi/', host: /^cses\.fi$/, roots: '.content .md, .task-content', sourceLanguage: 'English' },
   { id: 'kattis', name: 'Kattis', homepage: 'https://open.kattis.com/', host: /(^|\.)kattis\.com$/, roots: '.problembody', sourceLanguage: 'English' },
   { id: 'repovive', name: 'Repovive', homepage: 'https://repovive.com/', host: /^repovive\.com$/, roots: '.prose', problemPath: /^\/contests\/[^/]+\/problems\/[^/]+/, sourceLanguage: 'English', waitForStatement: true, restriction: repoviveRestriction,
     notice: { text: 'MathRound のAI翻訳は禁止されています。既存のサイト内翻訳をご利用ください。', url: 'https://repovive.com/contests/1015/rules', label: '大会規定' } },
   { id: 'uoj', name: 'UOJ', homepage: 'https://uoj.ac/', host: /^uoj\.ac$/, roots: '#tab-statement .uoj-article', sourceLanguage: 'Chinese' },
+  // The interface language is a reader setting, so detect the post's own language.
+  { id: 'qoj-blog', name: 'QOJ ブログ', homepage: 'https://qoj.ac/', host: /^qoj\.ac$/, roots: '.uoj-content > h2 > .header-a, .uoj-content article, .comtbox1, .comtbox6', problemPath: /^\/blog\/[^/]+\/blog\/\d+/, documentType: 'general', sourceLanguage: 'detect' },
   { id: 'tlx', name: 'TLX', homepage: 'https://tlx.toki.id/', host: /^tlx\.toki\.id$/, roots: '.programming-problem-statement__text .html-text', sourceLanguage: 'auto', waitForStatement: true },
   { id: 'project-euler', name: 'Project Euler', homepage: 'https://projecteuler.net/', host: /^(www\.)?projecteuler\.net$/, roots: '#content .problem_content', sourceLanguage: 'English' },
   { id: 'arxiv', name: 'arXiv', homepage: 'https://arxiv.org/', host: /^arxiv\.org$/, roots: 'article.ltx_document', problemPath: /^\/html\//, documentType: 'general', sourceLanguage: 'English' },
 ];
+
+// Entries sharing a host are told apart by path; a pathless entry is the host's default.
+export function siteForAddress(address = location) {
+  const sites = SITE_REGISTRY.filter(site => site.host.test(address.hostname));
+  return sites.find(site => site.problemPath?.test(address.pathname)) || sites.find(site => !site.problemPath) || sites[0];
+}
 
 export function problemRoots(site, page = document, address = location) {
   if (!site || site.problemPath && !site.problemPath.test(address.pathname)) return [];
@@ -35,6 +45,6 @@ function repoviveRestriction(address, page) {
 }
 
 export function translationRestriction() {
-  const site = SITE_REGISTRY.find(item => item.host.test(location.hostname));
+  const site = siteForAddress();
   return typeof site?.restriction === 'function' ? site.restriction(location, document) : null;
 }

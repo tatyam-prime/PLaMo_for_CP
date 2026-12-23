@@ -16,8 +16,7 @@
   __TRANSLATOR_SITE_RULES__
   __TRANSLATOR_SITE_REGISTRY__
   __TRANSLATOR_USERSCRIPT_VERSION_HELPER__
-  const builtinSites = SITE_REGISTRY;
-  const builtin = () => builtinSites.find(site => site.host.test(location.hostname));
+  const builtin = () => siteForAddress();
   const matchingCustomSite = () => { const sites = GM_getValue('cp-translator-custom-sites', []); return Array.isArray(sites) ? sites.find(site => site.enabled && siteMatches(site.pattern, location.href)) : undefined; };
   const isCustomSite = () => { const sites = GM_getValue('cp-translator-custom-sites', []); return Array.isArray(sites) && sites.some(site => site.enabled && siteMatches(site.pattern, location.href)); };
   const currentSite = () => {

@@ -10,7 +10,6 @@
   // Italic/bold classes can mark prose; monospace input tokens remain opaque.
   const PROTECTED = 'code, kbd, samp, var, img, svg, canvas, video, audio, iframe, object, br, hr, math, mjx-container, .math, .katex, .katex-display, .MathJax, .MathJax_Display, .MathJax_SVG, .MathJax_SVG_Display, .MathJax_Preview, .MathJax_CHTML, .MathJax_CHTML_Display, script[type^="math/tex"], .tex-span, .tex-font-style-tt, [data-cp-translator-preserve], [translate="no"]';
   const MARKER = /\[\[PLM_\d+\]\]|<\/?plm-[A-Za-z0-9]+>/g;
-  const ADAPTERS = SITE_REGISTRY;
 
   let panel;
   let adapter;
@@ -155,6 +154,13 @@
   function preservationError(message) {
     const error = new Error(message);
     error.name = 'PreservationError';
+    return error;
+  }
+
+  // One paragraph rewritten by the page keeps the page's text; the rest continues.
+  function pageChangedError() {
+    const error = new Error('ページの内容が更新されました。再読み込みして翻訳してください。');
+    error.name = 'PageChangedError';
     return error;
   }
 
@@ -341,17 +347,25 @@
     return root;
   }
 
-  function documentSourceLanguage() {
+  // Compare Chinese characters with Latin words in prose, excluding math and code.
+  function detectedLanguage(roots) {
+    const prose = collect(roots, 'Chinese').map(record => record.source.replace(MARKER, ' ')).join(' ');
+    const count = pattern => (prose.match(pattern) || []).length;
+    return count(/\p{Script=Han}/gu) > count(/[A-Za-z]{2,}/g) ? 'Chinese' : 'English';
+  }
+
+  function documentSourceLanguage(roots) {
     const problemSelection = generalRoot?.isConnected && problemRoots(adapter).some(root => root === generalRoot || root.contains(generalRoot));
     const declared = !generalRoot?.isConnected || problemSelection ? adapter?.sourceLanguage : undefined;
     const language = (generalRoot?.closest('[lang]')?.getAttribute('lang') || document.documentElement.lang || '').toLowerCase();
+    if (declared === 'detect') return detectedLanguage(roots);
     if (declared && declared !== 'auto') return declared;
     if (/^zh(?:-|$)/.test(language)) return 'Chinese';
     if (/^id(?:-|$)/.test(language)) return 'Indonesian';
     return declared || 'English';
   }
 
-  function collect(roots, sourceLanguage = documentSourceLanguage()) {
+  function collect(roots, sourceLanguage = documentSourceLanguage(roots)) {
     const result = [];
     const displayMath = '.katex-display,.MathJax_Display,.MathJax_SVG_Display,.MathJax_CHTML_Display,mjx-container[display="true"],math[display="block"]';
     const mathRoot = 'math,mjx-container,.katex,.katex-display,.MathJax,.MathJax_Display,.MathJax_SVG,.MathJax_SVG_Display,.MathJax_Preview,.MathJax_CHTML,.MathJax_CHTML_Display,script[type^="math/tex"]';
@@ -405,7 +419,8 @@
           flush(); run = children.slice(index, end + 1); flush(); index = end; continue;
         }
         if (child.nodeType === Node.ELEMENT_NODE && child.matches(OMIT)) { flush(); continue; }
-        if (child.nodeType === Node.ELEMENT_NODE && BLOCK.has(child.tagName) && !child.matches(PROTECTED)) {
+        // Codeforces binds clicks to the spoiler title itself, so keep that element.
+        if (child.nodeType === Node.ELEMENT_NODE && (BLOCK.has(child.tagName) || child.matches('.spoiler-title')) && !child.matches(PROTECTED)) {
           flush(); visit(child);
         } else run.push(child);
       }
@@ -474,7 +489,7 @@
   }
 
   function applyFragment(record, fragment) {
-    if (!currentRecordUnchanged(record)) throw new Error('ページの内容が更新されました。再読み込みして翻訳してください。');
+    if (!currentRecordUnchanged(record)) throw pageChangedError();
     if (!record.start) {
       record.start = document.createComment('cp-translator-start'); record.end = document.createComment('cp-translator-end');
       record.parent.insertBefore(record.start, record.original[0]); record.original.at(-1).after(record.end);
@@ -573,7 +588,7 @@
     const roots = rootsForPage();
     if (!roots.length) { status('問題文が見つかりません。表示完了後に再試行してください。', true); return; }
     const documentType = generalRoot?.isConnected || adapter?.documentType === 'general' ? 'general' : 'problem';
-    const sourceLanguage = documentSourceLanguage();
+    const sourceLanguage = documentSourceLanguage(roots);
     restore();
     const work = collect(roots, sourceLanguage).flatMap(paragraphChunks);
     if (!work.length) { status('翻訳する文章が見つかりません。'); return; }
@@ -622,8 +637,9 @@
         catch (error) { unit.output = previous; throw error; }
         failedWork.delete(unit);
       } catch (error) {
-        if (error.name !== 'PreservationError') throw error;
+        if (!['PreservationError', 'PageChangedError'].includes(error.name)) throw error;
         failedWork.add(unit); lastFailure = error.message;
+        if (error.name === 'PageChangedError') return [];
         const level = unit.retryLevel || 0;
         if (level < 2) {
           unit.retryLevel = 2;
@@ -639,7 +655,7 @@
               }
               sources = [parts.slice(0, cut).join(''), parts.slice(cut).join('')]; childLevel = 1;
             }
-            if (!currentRecordUnchanged(unit.parent)) throw new Error('ページの内容が更新されました。再読み込みして翻訳してください。');
+            if (!currentRecordUnchanged(unit.parent)) { lastFailure = pageChangedError().message; return []; }
             const index = unit.parent.chunks.indexOf(unit);
             if (index >= 0) {
               const children = sources.map(source => ({ parent: unit.parent, source, markers: markersIn(source, unit.markers), retryLevel: childLevel }));
@@ -690,8 +706,10 @@
             if (!unit || unit.output !== undefined) return;
             try { reconstruct(preview.text, unit.markers, true); unit.preview = preview.text; renderRecord(unit.parent); }
             catch (error) {
+              delete unit.preview;
+              if (error.name === 'PageChangedError') { unwrapPreviewDecoration(unit.parent); return; }
               if (error.name !== 'PreservationError') throw error;
-              delete unit.preview; refreshOrRestore(unit.parent);
+              refreshOrRestore(unit.parent);
             }
           },
           onResult(event) {
@@ -1057,7 +1075,7 @@
   registerCommand('PLaMo: ページ全体を翻訳', async () => { if (openPage()) await translate(); });
   registerCommand('PLaMo: 選択範囲を翻訳', async () => { if (openGeneral('selection')) await translate(); });
   registerCommand('PLaMo: 翻訳パネルを表示', () => { if (panel) openPanel(); else openGeneral(); });
-  adapter = ADAPTERS.find(item => item.host.test(location.hostname));
+  adapter = siteForAddress();
   scheduleAutoTranslation();
   if (!adapter) { if (readPreference('cp-translator-custom-site', false)) openGeneral('page', false); return; }
   if (readPreference('cp-translator-custom-site', false) && !rootsForPage().length) { openGeneral('page', false); return; }

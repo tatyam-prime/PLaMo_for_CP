@@ -38,7 +38,7 @@ Mac で開発元を確認できず起動が止められた場合は、配布元�
 
 ## 対応ページ
 
-[Codeforces](https://codeforces.com/)・[CodeChef](https://www.codechef.com/)・[CSES](https://cses.fi/)・[Kattis](https://open.kattis.com/)・[Repovive](https://repovive.com/)・[UOJ](https://uoj.ac/)・[TLX](https://tlx.toki.id/)・[Project Euler](https://projecteuler.net/)・[arXiv の HTML 版](https://arxiv.org/html/)。
+[Codeforces](https://codeforces.com/)（問題・ブログ記事）・[CodeChef](https://www.codechef.com/)・[CSES](https://cses.fi/)・[Kattis](https://open.kattis.com/)・[Repovive](https://repovive.com/)・[UOJ](https://uoj.ac/)・[QOJ](https://qoj.ac/)（ブログ記事）・[TLX](https://tlx.toki.id/)・[Project Euler](https://projecteuler.net/)・[arXiv の HTML 版](https://arxiv.org/html/)。
 
 一般のページも、Tampermonkey のメニュー **「このページを翻訳」** から利用できます。よく使うサイトは管理画面で追加できます。サイトごとのバー表示・自動翻訳も設定でき、自動翻訳は初期状態では OFF です。
 
