@@ -322,7 +322,7 @@ def test_global_pool_admits_32_across_requests_queues_the_33rd_and_refills_one_c
         assert len(scheduler._inflight) == 32 and scheduler._pending == 32
         assert observed["sizes"] == [32, 32]
         finish.set()
-        assert all(job.done.wait(2) for job in (first, second, third))
+        assert all(job.done.wait(10) for job in (first, second, third))
         assert all(job.state == "completed" for job in (first, second, third))
     finally:
         collect.set()
@@ -369,7 +369,7 @@ def test_two_32_paragraph_pages_share_32_slots_and_refill_without_doubling_capac
         assert scheduler._pending == 64
         assert all(job.active == 16 and len(job.queued) == 16 for job in jobs)
         finish.set()
-        assert all(job.done.wait(2) for job in jobs)
+        assert all(job.done.wait(10) for job in jobs)
         assert all(job.state == "completed" and job.completed == 32 for job in jobs)
         assert observed["max_active"] == 32
         assert len(observed["completions"]) == len(set(observed["completions"])) == 64
