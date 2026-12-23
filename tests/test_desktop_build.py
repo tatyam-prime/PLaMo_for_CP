@@ -13,7 +13,10 @@ def test_release_metadata_uses_the_same_application_version():
     package = next(item for item in lock["package"] if item["name"] == project["project"]["name"])
     installer = (root / "packaging/windows/installer.iss").read_text(encoding="utf-8-sig")
     windows_version = re.search(r"(?m)^AppVersion=(.+)$", installer).group(1).strip()
+    metadata = (root / "userscript/metadata.txt").read_text(encoding="utf-8")
+    userscript_version = re.search(r"(?m)^//\s*@version\s+(\S+)\s*$", metadata).group(1)
     assert project["project"]["version"] == package["version"] == __version__
+    assert userscript_version == __version__
     assert bundle_info("27.0")["CFBundleShortVersionString"] == windows_version == __version__
 
 

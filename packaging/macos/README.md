@@ -8,7 +8,7 @@ node scripts/build_userscript.mjs
 uv run --no-sync python -m scripts.build_macos_app
 ```
 
-`dist/macos/PLaMo for 競プロ.app` と ZIP を生成します。uv・Xcodeのコマンドラインツールは開発者側で必要です。uvは必要に応じて `python -m pip install --require-hashes --no-deps --only-binary=:all: -r packaging/uv-bootstrap.txt` で固定版を導入できます。
+`dist/macos/PLaMo for 競プロ.app` と ZIP を生成します。uv・Xcodeのコマンドラインツールは開発者側で必要です。uvは必要に応じて `python -m pip install --require-hashes --no-deps --only-binary=:all: -r packaging/uv-bootstrap.txt` で固定版を導入できます。開発版を手元に入れるときも、ビルドごとに4桁目を上げた番号（1.0.3の次は1.0.3.1、1.0.3.2…）を付けます。番号が同じだと翻訳スクリプトの更新が案内されません。次の正式版は3桁の番号（1.0.4など）に戻します。`plamo_cp/__init__.py`・`pyproject.toml`・`uv.lock`・`userscript/metadata.txt`・`scripts/build_macos_app.py`・`packaging/windows/installer.iss` をそろえ、`tests/test_desktop_build.py` で一致を確認します。
 
 実行・ビルド依存はuv.lockのpackagingグループまで固定します。ビルドスクリプト自身は依存パッケージもモデルもダウンロードしません。
 
