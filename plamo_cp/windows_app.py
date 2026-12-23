@@ -15,6 +15,7 @@ import webbrowser
 from contextlib import suppress
 from pathlib import Path
 
+from . import __version__
 from .bounded_log import drain_stream
 from .desktop import (
     APPLICATION_ID,
@@ -237,7 +238,12 @@ def main(*, protocol_launch: bool = False) -> None:
         root.after_idle(root.focus_force)
     content = ttk.Frame(root, padding=16)
     content.pack(fill="both", expand=True)
-    ttk.Label(content, text="PLaMo for 競プロ", font=("Segoe UI", 16, "bold")).pack(anchor="w")
+    heading = ttk.Frame(content)
+    heading.pack(anchor="w")
+    ttk.Label(heading, text="PLaMo for 競プロ", font=("Segoe UI", 16, "bold")).pack(side="left")
+    ttk.Label(heading, text=f"v{__version__}", foreground="#52667b").pack(
+        side="left", anchor="s", padx=(8, 0), pady=(0, 4)
+    )
     summary_values = {name: tk.StringVar(value="—") for name in ("model", "utilization")}
     summary_rows = ttk.Frame(content)
     summary_rows.pack(fill="x", pady=(12, 8))

@@ -79,6 +79,16 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         container.translatesAutoresizingMaskIntoConstraints = false
         let title = NSTextField(labelWithString: "PLaMo for 競プロ")
         title.font = .systemFont(ofSize: 20, weight: .bold)
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        let versionLabel = NSTextField(labelWithString: version.map { "v\($0)" } ?? "バージョン不明")
+        versionLabel.font = .systemFont(ofSize: 12)
+        versionLabel.textColor = .secondaryLabelColor
+        versionLabel.isSelectable = true
+        versionLabel.toolTip = "アプリのバージョン"
+        let heading = NSStackView(views: [title, versionLabel])
+        heading.orientation = .horizontal
+        heading.alignment = .firstBaseline
+        heading.spacing = 8
         func valueField() -> NSTextField {
             let value = NSTextField(labelWithString: "—")
             value.font = .systemFont(ofSize: 13)
@@ -118,7 +128,7 @@ final class ApplicationDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         let buttons = NSStackView(views: [openButton, textButton, logs, quit])
         buttons.orientation = .horizontal
         buttons.spacing = 6
-        for view in [title, settings, statusLabel!, buttons] { container.addArrangedSubview(view) }
+        for view in [heading, settings, statusLabel!, buttons] { container.addArrangedSubview(view) }
         window.contentView!.addSubview(container)
         NSLayoutConstraint.activate([
             container.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 18),
