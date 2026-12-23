@@ -8,6 +8,39 @@ import pytest
 from plamo_cp import windows_app
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows Tk ウィンドウの表示を確認する")
+def test_window_heading_displays_the_running_application_version(monkeypatch, tmp_path):
+    import tkinter as tk
+
+    root = tk.Tk()
+    root.withdraw()
+    monkeypatch.setattr(tk, "Tk", lambda: root)
+    monkeypatch.setattr(windows_app, "__version__", "9.8.7")
+    monkeypatch.setattr(windows_app, "log_directory", lambda: tmp_path)
+    monkeypatch.setattr(windows_app, "service_state", lambda _port: "other")
+
+    def descendants(widget):
+        for child in widget.winfo_children():
+            yield child
+            yield from descendants(child)
+
+    def inspect():
+        labels = {
+            widget.cget("text"): widget
+            for widget in descendants(root)
+            if widget.winfo_class() == "TLabel"
+        }
+        version = labels["v9.8.7"]
+        assert version.master is labels["PLaMo for 競プロ"].master
+        assert version.winfo_manager() == version.master.winfo_manager() == "pack"
+
+    monkeypatch.setattr(root, "mainloop", inspect)
+    try:
+        windows_app.main()
+    finally:
+        root.destroy()
+
+
 def test_backend_command_for_frozen_application(monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", "C:/Apps/PLaMo/PLaMo for 競プロ.exe")
