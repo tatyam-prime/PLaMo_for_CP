@@ -88,7 +88,7 @@ PDF は文章をコピーし、メニューの **「テキストを翻訳」** �
 
 ## 開発者向け
 
-ソースから起動する場合は Python 3.11～3.13・[uv](https://docs.astral.sh/uv/)・Node.js が必要です。
+ソースから起動する場合は Python 3.11～3.14・[uv](https://docs.astral.sh/uv/)・Node.js が必要です。
 
 ```sh
 uv sync --locked

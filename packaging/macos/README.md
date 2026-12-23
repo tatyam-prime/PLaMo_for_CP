@@ -3,7 +3,7 @@
 Apple Silicon Mac 上でビルドします。アプリ本体に Python・翻訳ランタイムを含み、利用者の Python / uv インストールやターミナル操作は不要です。モデルの重みは初回設定で別に取得します。
 
 ```sh
-uv sync --locked --group packaging --no-install-project --python 3.13
+uv sync --locked --group packaging --no-install-project --python 3.14
 node scripts/build_userscript.mjs
 uv run --no-sync python -m scripts.build_macos_app
 ```

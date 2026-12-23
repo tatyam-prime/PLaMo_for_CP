@@ -3,7 +3,7 @@ name = "plamo-for-cp"
 version = "1.0.2"
 description = "Local PLaMo 3 Translate for competitive programming statements"
 readme = "README.md"
-requires-python = ">=3.11,<3.14"
+requires-python = ">=3.11,<3.15"
 dependencies = [
   "fastapi>=0.121,<1",
   "uvicorn>=0.38,<1",
